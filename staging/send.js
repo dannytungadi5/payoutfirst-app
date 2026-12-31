@@ -713,6 +713,21 @@ function paintLockControls() {
 /* The attempt written down before the signature is what decides, not a flag: it is read from
  * storage on every load, so a reload cannot turn "a lock may be in flight" into "press again". The
  * ledger's answer is asked for on load and while an attempt is open, and nothing else clears it. */
+/* One attempt store serves the whole origin, so it also holds locks the front page's demo made. A
+ * verdict about one of those is not a verdict about this page: printing it here named a transaction
+ * this page never sent, on a page that has no wallet at all. A record belongs to this page when this
+ * page wrote it, or when it carries the quote hash or the payment this page is working on. */
+function ownsAttempt(a) {
+  if (!a) return false;
+  if (a.surface === "send") return true;
+  const quotes = [
+    state.request && state.request.quote,
+    state.answer && state.answer.terms && state.answer.terms.quoteHash,
+  ].filter(Boolean).map(String);
+  if (a.quoteHash && quotes.indexOf(String(a.quoteHash)) !== -1) return true;
+  return !!(state.payment && a.paymentId && String(a.paymentId) === String(state.payment.id));
+}
+
 /* A poll that starts only on the load that happened to find an attempt leaves a send that goes
  * unanswered later in the session with nothing watching it. This starts it when the attempt appears. */
 function ensureAttemptPoll() {
@@ -753,7 +768,7 @@ async function refreshAttempts() {
     state.lockUnknownFor = null;
     paintLockControls();
   }
-  if (last && last.state !== "pending" && last.state !== "refused" && state.saidAttempt !== last.id) {
+  if (last && last.state !== "pending" && last.state !== "refused" && ownsAttempt(last) && state.saidAttempt !== last.id) {
     state.saidAttempt = last.id;
     say($("ans-log"), AT.resolutionSentence(last), "good");
   }
