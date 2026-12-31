@@ -4,12 +4,20 @@
   "how_this_was_built": "every file in this folder was read and hashed. names_canonical_escrow is the mechanical fact, whether the canonical escrow id appears anywhere in the bytes; canonical is the judgement evidence/README.md makes, and where the two differ the why field says why (an earlier fixture whose escrow field was rewritten names this escrow without being evidence about it).",
   "canonical": [
     {
+      "file": "b-net-floor-lock-refused-gettransaction-2027-01-01.json",
+      "bytes": 11958,
+      "sha256": "a3c0679c87a1b9f47898856766469b63f0fc343f23454c4ccd31ea0f6d3abfbd",
+      "names_canonical_escrow": false,
+      "canonical": true,
+      "why": "the raw getTransaction response for the submitted BelowFloor refusal, kept because the RPC holds diagnostic events for about seven days; the escrow id sits inside the envelope XDR this file carries as base64, so the literal string does not appear in the bytes"
+    },
+    {
       "file": "b-net-floor.json",
-      "bytes": 10611,
-      "sha256": "abe48a79bf36c331d86625d5975369db9f6d7ecd9a9713ec1979a09d79824f47",
+      "bytes": 13069,
+      "sha256": "23352edabccc540cf1889a9bfb1686a251e20ab9182c3365885974568da04d8f",
       "names_canonical_escrow": true,
       "canonical": true,
-      "why": "the five money flows and two refusals on this escrow, with a transaction for each"
+      "why": "the five money flows and two refusals on this escrow, with a transaction for each, plus a third refusal that was submitted and failed in a ledger"
     },
     {
       "file": "cost-model.json",
