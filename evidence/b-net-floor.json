@@ -219,6 +219,38 @@
       "note": "a claim sent by the sender with no signature from the recipient; refused, so no transaction was submitted"
     }
   },
+  "submitted_refusal": {
+    "what": "a lock sent to testnet with the recipient's floor above the net, refused by the escrow inside the transaction",
+    "not_a_simulation": "the transaction below was signed, submitted and included in a ledger. It is the ledger's own record of a refused lock, not a simulated call.",
+    "function": "lock",
+    "channel": "bank",
+    "net": 1000000,
+    "floor": 1500000,
+    "parties": {
+      "sender": "GB3BLSPBQJFBUXU5R6UK2RY5LB4PAQ2O5P4UCLA2YZLNEQSARQAGWOCJ",
+      "recipient": "GB7ORC2JMEYMADKLFE2OS5QGJTGDUY63JVZBSNSC6JTVDVX7PGT3NWIQ"
+    },
+    "payout_id": 1798752823,
+    "quote_hash": "cc82d7d4015e09ae5ca1aa33e6e82fe556a3adb28536fb12263cf28118f77a77",
+    "deadline": 1798756423,
+    "hash": "9baa2313343b1edee173276270ddcf74e55ff0fd39c6b117fb17183f6adb161f",
+    "ledger": 6545833,
+    "application_order": 30,
+    "created_at": "2026-12-31T21:33:47Z",
+    "successful": false,
+    "fee_charged_stroops": 18034,
+    "result_codes": {
+      "transaction": "tx_failed",
+      "operations": ["function_trapped"]
+    },
+    "contract_error": "Error(Contract, #18) BelowFloor",
+    "contract_error_source": "the diagnostic events of this transaction, read from the public Soroban RPC (POST https://soroban-testnet.stellar.org, method getTransaction, no credentials). Horizon does not carry them: its record for this hash has result_xdr only, which says tx_failed and invoke_host_function trapped and names no contract error.",
+    "diagnostic_event": "failing with contract error,18",
+    "retention": "the RPC keeps diagnostic events for its own window only, about seven days. They were read on 1 January 2027 and leave the window around 7 January 2027; the raw response is kept beside this file as b-net-floor-lock-refused-gettransaction-2027-01-01.json.",
+    "reproducible": "the arguments are in the transaction's own envelope (Horizon envelope_xdr): net 1000000 and floor 1500000. Running simulateTransaction on the public RPC with exactly those arguments returns HostError: Error(Contract, #18).",
+    "nothing_was_locked": "no PFT left the sender (its balance stayed 0.5000000) and the escrow's payment count read 127 after this transaction, the same number the last successful lock left. The network fee of 18,034 stroops was charged, as it is for any failed transaction.",
+    "explorer": "https://stellar.expert/explorer/testnet/tx/9baa2313343b1edee173276270ddcf74e55ff0fd39c6b117fb17183f6adb161f"
+  },
   "wasm_hash": "423486bd72593a8d8bf393e3b44461465249433ae60630fe22b5e416ec30cedc",
   "policy_account": "CCPMCXKHUK2ZEO34S4RVVJDPLAVRHWLEI7CTF6ZR2ZCUY74VEI7VALSU",
   "staging": {
