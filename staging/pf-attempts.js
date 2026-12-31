@@ -84,7 +84,7 @@ function hexOf(bytes) {
 }
 const isHash = (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
 
-export function recordAttempt({ side, contract, network, paymentId, quoteHash, amount, prepared }) {
+export function recordAttempt({ side, contract, network, paymentId, quoteHash, amount, prepared, surface }) {
   let hash = null;
   try { const h = hexOf(prepared.hash()); hash = isHash(h) ? h : null; } catch (e) { hash = null; }
   const tb = prepared && prepared.timeBounds ? prepared.timeBounds : null;
@@ -101,6 +101,9 @@ export function recordAttempt({ side, contract, network, paymentId, quoteHash, a
     maxTime: Number.isFinite(maxTime) && maxTime > 0 ? maxTime : null,
     createdAt: Date.now(),
     state: "pending",
+    // Which surface pressed: one origin, one store, and a demo's lock is not the sender page's lock.
+    // Records written before this field existed carry an empty string and are read as they were.
+    surface: String(surface || ""),
     why: "nothing has been read back yet",
   };
   const list = readAll(); list.push(attempt); writeAll(list);
@@ -110,9 +113,11 @@ export function recordAttempt({ side, contract, network, paymentId, quoteHash, a
   return attempt;
 }
 
-export function attemptsFor({ contract, network, side }) {
+export function attemptsFor({ contract, network, side, surface, excludeSurface }) {
   return readAll().filter((a) =>
-    (!contract || a.contract === contract) && (!network || a.network === network) && (!side || a.side === side));
+    (!contract || a.contract === contract) && (!network || a.network === network) && (!side || a.side === side)
+    && (!surface || a.surface === surface)
+    && (!excludeSurface || a.surface !== excludeSurface));
 }
 
 export function openAttempts(filter) {

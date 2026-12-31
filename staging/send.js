@@ -610,7 +610,7 @@ async function lock() {
     if ($("lock")) $("lock").disabled = true;
     if ($("lock-again")) $("lock-again").disabled = true;
     const res = await send({ args: state.answer.terms.args, recipientEntry: state.answer.entry, senderKeypair: kp,
-      meta: { quoteHash: state.answer.terms.quoteHash, amount: state.answer.terms.net } });
+      meta: { quoteHash: state.answer.terms.quoteHash, amount: state.answer.terms.net, surface: "send" } });
     state.lockAgain = false;
     paintLockControls();
     const id = String(res.returned);
@@ -649,13 +649,19 @@ async function lock() {
     // the flag is raised against the attempt that was written down for this press, so a verdict
     // about some other attempt can never release it
     if (state.lockUnknown) {
-      const mine = AT.attemptsFor({ side: "lock", contract: PF.CFG.escrow, network: PF.CFG.passphrase }).slice(-1)[0];
+      const mine = AT.attemptsFor({ side: "lock", contract: PF.CFG.escrow, network: PF.CFG.passphrase, excludeSurface: "demo" }).slice(-1)[0];
       state.lockUnknownFor = mine ? mine.id : null;
     }
     paintLockControls();
     // the attempt was written down before the signature, so it is read from storage here: a page
     // that only remembered a flag in this tab would forget the press on reload
     if (state.lockUnknown) await refreshAttempts();
+    // A refusal is exactly the moment the box is needed back. Reading an answer that this page will
+    // lock hides the paste box and the read button, so after the escrow refused one the reader was
+    // left holding a read-only answer and no way to paste the corrected one without reloading the
+    // page. The answer on screen stays where it is; the box comes back so it can be replaced.
+    $("ans-paste-wrap").hidden = false;
+    $("ans-read").hidden = false;
   }
   state.busy = false;
 }
@@ -716,7 +722,10 @@ function ensureAttemptPoll() {
 }
 
 async function refreshAttempts() {
-  const where = { contract: PF.CFG.escrow, network: PF.CFG.passphrase };
+  // The attempt record is one store for the whole origin. The demo on the front page writes locks
+  // of its own into it, and a sentence about one of those on a page with no wallet yet names a
+  // transaction this page never sent: this page answers for the presses it made.
+  const where = { contract: PF.CFG.escrow, network: PF.CFG.passphrase, excludeSurface: "demo" };
   try { await AT.resolveAttempts(Object.assign({ horizon: PF.CFG.horizon }, where)); }
   catch (e) { /* an unreadable history leaves the attempt pending, which is the safe answer */ }
   const open = AT.openAttempts(Object.assign({ side: "lock" }, where));

@@ -343,18 +343,12 @@ async function readCall(method, args, contractId = cfg.escrow) {
 
 const i128 = (n) => state.S.nativeToScVal(BigInt(n), { type: "i128" });
 const u64 = (n) => state.S.nativeToScVal(BigInt(n), { type: "u64" });
-const sym = (s) => state.S.nativeToScVal(s, { type: "symbol" });
-const addr = (a) => state.S.nativeToScVal(a, { type: "address" });
-
-function legsScVal(legs) {
-  const S = state.S;
-  // The contract's leg carries a floor of its own; zero means the leg only has to take its share.
-  return S.xdr.ScVal.scvVec(legs.map(([to, bps, minNet]) => S.xdr.ScVal.scvMap([
-    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("bps"), val: S.nativeToScVal(bps, { type: "u32" }) }),
-    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("min_net"), val: S.nativeToScVal(BigInt(minNet || 0), { type: "i128" }) }),
-    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("to"), val: S.nativeToScVal(to, { type: "address" }) }),
-  ])));
-}
+// A contract symbol is a string or it is nothing: the value is coerced here, the same way
+// staging/pf-peer.js coerces it, so the two surfaces cannot disagree about what a channel is.
+const sym = (s) => state.S.nativeToScVal(String(s), { type: "symbol" });
+/* The address and leg encoders are not repeated here: PF.lockArgs in staging/pf-peer.js owns them,
+ * together with the channel symbol, so this page cannot grow a second opinion about what a lock
+ * argument is. A local copy is what produced the raw XDR refusal this file used to show. */
 
 /* One transaction, signed by whoever the contract requires.
  *
@@ -651,7 +645,10 @@ function ensureAttemptPoll() {
 }
 
 async function refreshAttempts() {
-  const where = { contract: PF.CFG.escrow, network: PF.CFG.passphrase };
+  // The attempt record is one store for the whole origin, and the sender page writes locks of its
+  // own into it. This page answers for the presses it made: another surface's attempt is not this
+  // demo's to report or to gate its button on.
+  const where = { contract: PF.CFG.escrow, network: PF.CFG.passphrase, excludeSurface: "send" };
   try { await AT.resolveAttempts(Object.assign({ horizon: PF.CFG.horizon }, where)); }
   catch (e) { /* an unreadable history leaves the attempt pending */ }
   const open = AT.openAttempts(Object.assign({ side: "lock" }, where));
@@ -675,6 +672,11 @@ async function refreshPayment() {
   const p = await readPayment(state.payment.id);
   const was = state.payment.status;
   state.payment = p;
+  // The countdown is a second-by-second fact, so the clock that repaints it has to be running as
+  // soon as there is a payment to count down. It used to start only on a boot that already had
+  // wallets, so a round begun in this session showed one frozen number until something else
+  // happened to repaint the card.
+  startClock();
   // A successful read of the payment is not proof about the send: the attempt written down before
   // the signature is what answers that, and only the ledger can answer it.
   if (state.lockUnknown || state.openAttempt) await refreshAttempts();
@@ -836,6 +838,14 @@ async function lock() {
   if (!(net > 0)) { state.log = "the amount must be greater than zero"; paint(); return; }
   if (!state.quote) { state.log = "the route fee has not been read from the contract yet"; paint(); return; }
   if (state.quote.blocked) { state.log = "this route is above your fee cap, so it cannot be locked"; paint(); return; }
+  // The channel travels into the contract as a symbol, and a symbol is a string or it is nothing.
+  // A value that is not one of the four channels is refused here, in words, rather than reaching
+  // the encoder and failing inside the signature with an error a reader cannot act on.
+  if (!cfg.routes.includes(String(state.route || ""))) {
+    state.log = "pick a channel first: the fee depends on the channel and the lock carries the channel it was quoted for. Nothing was signed and nothing was sent.";
+    paint();
+    return;
+  }
   state.busy = "locking";
   state.log = "signing the lock with both wallets...";
   paint();
@@ -868,19 +878,25 @@ async function lock() {
     // One hash for the lock and for the payout id derived from it: the two must not disagree.
     const quoteBytes = freshHash();
     const quoteHex = Array.from(quoteBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
-    const lockArgs = [
-      addr(state.wallet.sender.publicKey),
-      addr(state.wallet.recipient.publicKey),
-      addr(cfg.token),
-      i128(net),
-      sym(state.route),
-      state.S.nativeToScVal(quoteBytes, { type: "bytes" }),
-      u64(deadline),
-      legsScVal(legs),
-      addr(dest),
-      i128(state.floor || 0),
-      u64(payoutIdFor(quoteHex)),
-    ];
+    // One encoder for every surface. This file used to keep its own copy of the nine arguments,
+    // and a copy is what let the demo send a channel value the other pages never would: the copy
+    // passed it to the encoder without coercing it, so a value that was not a plain string reached
+    // authorizeEntry and the lock died inside the signature with a raw XDR error
+    // (scvSymbol.sym: expected string, Uint8Array, or XdrString) instead of a sentence. PF.lockArgs
+    // is the function the sender page and the recipient page already share, so there is one order,
+    // one set of types and one coercion.
+    const lockArgs = PF.lockArgs({
+      sender: state.wallet.sender.publicKey,
+      recipient: state.wallet.recipient.publicKey,
+      net,
+      route: state.route,
+      quoteHash: quoteBytes,
+      deadline,
+      legs,
+      dest,
+      floor: state.floor || 0,
+      payoutId: payoutIdFor(quoteHex),
+    });
     // The same lock path /send uses: the recipient's own authorization entry, the footprint taken
     // from a simulation of the envelope that is signed, and the race handled the same way. A surface
     // that shipped its own copy of this drifted from the page the judge reads, and that is what this
@@ -893,7 +909,7 @@ async function lock() {
     const recipientEntry = (await PF.signLockEntry({ keypair: recipientKp, args: lockArgs })).entry;
     const sendLock = state.lockAgain ? PF.signLockAgain : PF.submitLock;
     const res = await sendLock({ args: lockArgs, recipientEntry, senderKeypair: senderKp,
-      meta: { quoteHash: quoteHex, amount: units(state.amount) } });
+      meta: { quoteHash: quoteHex, amount: units(state.amount), surface: "demo" } });
     state.lockAgain = false;
     state.payment = { id: String(res.returned) };
     localStorage.setItem(LS.payment, JSON.stringify({ id: String(res.returned) }));

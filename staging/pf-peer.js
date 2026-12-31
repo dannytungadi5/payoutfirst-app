@@ -1144,6 +1144,7 @@ async function lockAttempt({ args, recipientEntry, senderKeypair, recipientAddre
   const attempt = recordAttempt({
     side: "lock", contract: CFG.escrow, network: CFG.passphrase,
     paymentId: null, quoteHash: meta && meta.quoteHash, amount: meta && meta.amount, prepared: covered,
+    surface: meta && meta.surface,
   });
   covered.sign(senderKeypair);
   return sendSigned(covered, attempt, "escrow");
